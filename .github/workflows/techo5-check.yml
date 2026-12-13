@@ -1,0 +1,52 @@
+name: TECHO5 compatibility check
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/techo5-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v1.0.0
+          path: rex
+      - uses: actions/checkout@v4
+        with:
+          repository: HuskerMinion/techo5
+          ref: 7c5027f9881759da0e5dcfbb2456265f9ce3a056
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: upstream/echod/go.mod
+          cache: false
+      - name: Build release source for simulator
+        working-directory: rex
+        run: go build -o "$RUNNER_TEMP/rex5-face" .
+      - name: Validate manifest and build official simulator
+        working-directory: upstream/echod
+        run: |
+          go run ./cmd/mkcatalog -manifest "$GITHUB_WORKSPACE/rex/addon.json"
+          go build -o "$RUNNER_TEMP/techo5-addon-fake" ./cmd/techo5-addon-fake
+      - name: Exercise Show 5 rendering and live settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          echo '{"title":"R E X - 5","palette":"Navy and green"}' > results/settings.json
+          { sleep 5; echo 'face shown'; sleep 2; echo 'scene page'; sleep 1; echo 'settings {"title":"Community Clock","palette":"Black and white"}'; sleep 4; echo 'scene page'; sleep 1; echo quit; } |
+            timeout 30s "$RUNNER_TEMP/techo5-addon-fake" -manifest rex/addon.json -settings results/settings.json -size show5 -png results/page.png -- "$RUNNER_TEMP/rex5-face" | tee results/simulator.log
+          test -s results/page-face.png
+          test "$(grep -cE 'request scene.set .*: ok$' results/simulator.log)" -ge 2
+          test "$(grep -cE 'request image.put .*: ok$' results/simulator.log)" -ge 2
+          grep -q 'Community Clock' results/simulator.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: techo5-v1.6.75-simulator
+          path: results/
