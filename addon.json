@@ -1,0 +1,41 @@
+{
+  "id": "rex5-face",
+  "version": "1.0.0",
+  "command": [
+    "rex5-face"
+  ],
+  "ports": [],
+  "root": false,
+  "memory_mb": 32,
+  "api": 1,
+  "capabilities": [
+    "screen",
+    "screen.face",
+    "settings"
+  ],
+  "looks": true,
+  "face": {
+    "time": false
+  },
+  "settings": {
+    "fields": [
+      {
+        "key": "title",
+        "label": "Clock title",
+        "type": "string",
+        "max": 32
+      },
+      {
+        "key": "palette",
+        "label": "Color palette",
+        "type": "select",
+        "options": [
+          "Navy and green",
+          "Midnight and blue",
+          "Charcoal and amber",
+          "Black and white"
+        ]
+      }
+    ]
+  }
+}

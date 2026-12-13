@@ -1,0 +1,58 @@
+name: Build and release
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test -race ./...
+      - name: Build static release binaries
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags='-s -w' -o dist/rex5-face-arm .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o dist/rex5-face-arm64 .
+          cp addon.json dist/
+          cd dist
+          sha256sum addon.json rex5-face-arm rex5-face-arm64 > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          file rex5-face-arm rex5-face-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rex-face-release
+          path: dist/
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rex-face-release
+          path: dist
+      - name: Publish tested version once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS
+          tag="v$(jq -r .version addon.json)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; leaving it unchanged."
+            exit 0
+          fi
+          gh release create "$tag" addon.json rex5-face-arm rex5-face-arm64 SHA256SUMS --target "$COMMIT" --title "Rex Face $tag" --notes "Development release: CI tested; TECHO5 catalog approval and hardware testing pending."
